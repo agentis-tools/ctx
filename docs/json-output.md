@@ -400,6 +400,18 @@ filters disambiguate only the root. Ambiguity is reported like `query.callers`.
 
 `considered` counts the ambiguous call edges examined. `cached` answers came from the local `judgments` table, `asked` went to the model, and `skipped_uncached` were not asked (because of `--offline` or `--limit`). Of the answers, `bound` newly bound an edge, `rebound` moved it to another in-repo function, `unbound_external` marked it as a call outside the repository, `unchanged` matched the current binding, and `low_confidence` fell below `--min-confidence`. With `--dry-run`, the counts describe what would change and no edge is rewritten. The command exits 0 on success. See [ctx judge](commands/judge.md).
 
+### `scip.import`
+
+`ctx scip import <index.scip> [--dry-run] --json`
+
+`data` holds `dry_run` and `report`. In `report`, `answered` of the `call_edges` were settled by the index: `bound` newly bound, `rebound` moved to another in-repo function, `unbound_external` marked as leaving the repository, `unchanged` confirmed. The rest keep ctx's answer: `file_not_indexed`, `no_reference`, `unmapped_definition`, and `shadowed_package_calls` (with `shadowed_package` when there are any). `documents`, `unknown_documents` and `seconds` describe the import itself.
+
+### `scip.status`
+
+`ctx scip status --json`
+
+`data.call_edges` maps each resolver (`name`, `scip`, `jev`) to its number of call edges. See [ctx scip](commands/scip.md).
+
 ### `explain`
 
 `ctx explain <SYMBOL> [--file F] [--kind K] --json`

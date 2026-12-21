@@ -67,6 +67,7 @@ const sidebars: SidebarsConfig = {
         'commands/harness',
         'commands/lsp',
         'commands/judge',
+        'commands/scip',
         'commands/self-update',
         'commands/shell',
         'commands/serve',

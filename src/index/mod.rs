@@ -400,6 +400,9 @@ impl Indexer {
         // unresolved, then shut the servers down for this run.
         self.run_lsp_stage_b(&stage_b_files);
         self.shutdown_lsp();
+        if graph_changed {
+            self.reapply_scip_edges();
+        }
 
         // The graph changed: invalidate the cached PageRank scores
         // (`ctx map` recomputes them lazily).
@@ -637,6 +640,9 @@ impl Indexer {
         // unresolved, then shut the servers down for this run.
         self.run_lsp_stage_b(&stage_b_files);
         self.shutdown_lsp();
+        if graph_changed {
+            self.reapply_scip_edges();
+        }
 
         // The graph changed: invalidate the cached PageRank scores
         // (`ctx map` recomputes them lazily).
@@ -995,6 +1001,19 @@ impl Indexer {
         }
     }
 
+    /// Re-apply answers from an earlier `ctx scip import` for files unchanged
+    /// since then. Must run after every other resolver, which would otherwise
+    /// bind calls SCIP marked external. No-op without an import; best-effort.
+    fn reapply_scip_edges(&self) {
+        match crate::scip::replay(&self.db) {
+            Ok(n) if self.verbose && n > 0 => {
+                eprintln!("Re-applied {} call edges from the last SCIP import", n)
+            }
+            Ok(_) => {}
+            Err(e) => eprintln!("Warning: SCIP edges not re-applied: {}", e),
+        }
+    }
+
     /// Get a reference to the database.
     pub fn database(&self) -> &Database {
         &self.db
@@ -1161,6 +1180,7 @@ pub mod watch {
                                             eprintln!("Warning: edge resolution failed: {}", e);
                                         }
                                     }
+                                    indexer.reapply_scip_edges();
 
                                     if verbose {
                                         eprintln!("Reindexed: {}", rel_path);

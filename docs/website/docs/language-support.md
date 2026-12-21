@@ -562,6 +562,7 @@ Two opt-in steps resolve more edges:
 
 - A language server with `backend = "hybrid"` resolves references that stayed unresolved after tree-sitter extraction, using `textDocument/definition` (see [Hybrid mode for built-in languages](#hybrid-mode-for-built-in-languages)).
 - `ctx judge edges` asks a decision model to pick the real callee among same-named candidates, or `external`. See [ctx judge](commands/judge.md).
+- `ctx scip import` binds calls to the definitions a compiler-backed SCIP indexer resolved. See [ctx scip](commands/scip.md).
 
 ### Dynamic calls
 
