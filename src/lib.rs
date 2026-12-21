@@ -145,6 +145,7 @@ pub mod limits;
 pub mod lsp;
 pub mod parser;
 pub mod rank;
+pub mod scip;
 pub mod tokens;
 pub mod walker;
 

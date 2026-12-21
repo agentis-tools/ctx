@@ -55,6 +55,7 @@ src/
 ├── score.rs           # Scorecard and gates (ctx score)
 ├── snapshot.rs        # Parquet snapshots (ctx snapshot)
 ├── judge.rs           # Model-assisted edge resolution (ctx judge edges)
+├── scip.rs            # Precise call edges from a SCIP index (ctx scip)
 ├── harness/           # Claude Code and Codex hook generation
 ├── mcp/               # MCP server (mcp feature)
 └── update.rs          # ctx self-update
@@ -136,6 +137,7 @@ Other tables:
 - `symbol_rank` caches PageRank scores for `ctx map`. Indexing clears it; the next `ctx map` recomputes it.
 - `symbol_vectors` is a sqlite-vec `vec0` table for 1536-dimension vectors (see [Similarity search](#similarity-search)).
 - `judgments` caches `ctx judge edges` answers, keyed by a SHA-256 hash of the question, the state shown to the model, and the model. It does not reference symbols, so re-indexing keeps the answers.
+- `edge_provenance` and `scip_edges` are created by the first `ctx scip import` (or by `ctx judge edges` for provenance). They record which resolver set an edge, and the SCIP answers with the file hashes they depend on.
 
 Storing a file is all-or-nothing: each file is written inside one SAVEPOINT, so a failure partway leaves no partial file record.
 

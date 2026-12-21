@@ -148,6 +148,7 @@ See [Context generation](context-generation.md).
 | `ctx sql` | Read-only SQL over the `v1.*` views, `--fail-on-rows` gates | [sql](commands/sql.md) |
 | `ctx snapshot` | Per-commit Parquet metrics and backfill | [snapshot](commands/snapshot.md) |
 | `ctx judge edges` | Opt-in: re-resolve ambiguous call edges with a decision model | [judge](commands/judge.md) |
+| `ctx scip import` | Opt-in: apply precise call edges from a SCIP index | [scip](commands/scip.md) |
 | `ctx lsp` | Add, list, update, and check language servers | [lsp](commands/lsp.md) |
 | `ctx harness` | Claude Code and Codex hooks and plugins (`init`, `doctor`, `compat`) | [harness](commands/harness.md) |
 | `ctx shell` | Interactive REPL | [shell](commands/shell.md) |

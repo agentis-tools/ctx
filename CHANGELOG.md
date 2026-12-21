@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `ctx scip import <index.scip>` (opt-in) applies a SCIP index (scip-go,
+  scip-python, scip-typescript, `rust-analyzer scip`, scip-clang) to the call
+  graph. Calls are bound to the definition the compiler-backed indexer
+  resolved, and calls that leave the repository are unbound. Answered edges get
+  provenance `scip`: `ctx judge edges` skips them, and every re-index
+  (`ctx index`, `--watch`, `ctx score`) re-applies them while the calling and
+  target files are unchanged. `ctx scip status` counts call edges by resolver.
+  The SCIP reader is built in: no new dependency and no index schema bump.
+
 ## [0.5.0] - 2026-11-24
 
 ### Added
