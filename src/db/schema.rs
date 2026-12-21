@@ -2800,6 +2800,27 @@ impl Database {
         rows.collect()
     }
 
+    /// Resolved callees of one symbol: (id, name, file path).
+    pub fn resolved_callees(&self, symbol_id: &str) -> Result<Vec<(String, String, String)>> {
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT DISTINCT s.id, s.name, s.file_path FROM edges e
+             JOIN symbols s ON s.id = e.target_id
+             WHERE e.source_id = ? AND e.kind = 'calls' ORDER BY s.id",
+        )?;
+        let rows = stmt.query_map([symbol_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        rows.collect()
+    }
+
+    /// Functions and methods named exactly `name`: (id, name, file path).
+    pub fn callables_named(&self, name: &str) -> Result<Vec<(String, String, String)>> {
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT id, name, file_path FROM symbols
+             WHERE name = ? AND kind IN ('function', 'method') ORDER BY id",
+        )?;
+        let rows = stmt.query_map([name], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        rows.collect()
+    }
+
     /// Every function and method with its line span.
     pub fn callable_spans(&self) -> Result<Vec<CallableSpan>> {
         let mut stmt = self.conn.prepare(

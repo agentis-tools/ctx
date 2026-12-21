@@ -14,6 +14,7 @@ ctx smart <TASK> [PATTERNS]... [OPTIONS]
 
 - semantic search, which finds symbols related to the task through embeddings,
 - call graph expansion, which adds callers and callees of the matched symbols,
+- the code under test, when the task names test functions (see [below](#tasks-that-name-tests)),
 - token budgeting, which keeps the rendered output within `--max-tokens`.
 
 Optional positional patterns scope the entire selection pipeline. ctx ORs literal
@@ -132,6 +133,23 @@ Would select 4 files (2891 tokens):
   src/validation.rs (512 tokens) - Calls
   src/response.rs (242 tokens) - SemanticMatch
 ```
+
+### Tasks that name tests
+
+```bash
+ctx smart "make TestPluginWithSubCommands pass"
+```
+
+A failing test's name is closest in meaning to the tests, not to the code that needs the
+fix. When the task contains the exact name of an indexed test function (in a file such as
+`*_test.go`, `test_*.py`, `*.spec.ts` or under `tests/`), `ctx smart` puts the code that test
+exercises first: the source file the test file is named after, then files reached by
+following its resolved calls, nearest first. `--explain` shows them as `SameModule` and
+`Calls`. Pasting the test runner's output works, because it contains the names. Tasks that
+name no test are ranked as before.
+
+Tests written inside source files (Rust's `mod tests`) are not in a test file, so this
+does not apply to them.
 
 ### Deeper call graph analysis
 
