@@ -56,6 +56,7 @@ src/
 ├── snapshot.rs        # Parquet snapshots (ctx snapshot)
 ├── judge.rs           # Model-assisted edge resolution (ctx judge edges)
 ├── scip.rs            # Precise call edges from a SCIP index (ctx scip)
+├── rename.rs          # Go rename planner: apply, ask or refuse (ctx rename)
 ├── harness/           # Claude Code and Codex hook generation
 ├── mcp/               # MCP server (mcp feature)
 └── update.rs          # ctx self-update

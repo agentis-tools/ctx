@@ -16,6 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`ctx index`, `--watch`, `ctx score`) re-applies them while the calling and
   target files are unchanged. `ctx scip status` counts call edges by resolver.
   The SCIP reader is built in: no new dependency and no index schema bump.
+- `ctx rename <TARGET> <NEW_NAME> [--apply]` plans a Go function or method
+  rename in one of three tiers. `apply`: every occurrence is known to refer to
+  the target. `ask`: some are not, and are listed. `refuse`: the rename would
+  break the build or an interface outside the project. Methods sharing an
+  interface contract are renamed together. `--apply` writes only `apply`-tier
+  plans; `ask` and `refuse` exit 1 and write nothing.
 
 ### Changed
 - `ctx smart` and the MCP `smart_context` tool rank the code under test first

@@ -38,6 +38,7 @@ LSP) — it is a code world model, agent-first and local. Links below point to t
 - [LSP servers (ctx lsp)](https://raw.githubusercontent.com/agentis-tools/ctx/main/docs/website/docs/commands/lsp.md): add, list, update and health-check language servers
 - [Edge judge (ctx judge edges)](https://raw.githubusercontent.com/agentis-tools/ctx/main/docs/website/docs/commands/judge.md): opt-in re-resolution of ambiguous call edges with a decision model
 - [Precise edges (ctx scip)](https://raw.githubusercontent.com/agentis-tools/ctx/main/docs/website/docs/commands/scip.md): opt-in call edges from a compiler-backed SCIP index
+- [Safe Go renames (ctx rename)](https://raw.githubusercontent.com/agentis-tools/ctx/main/docs/website/docs/commands/rename.md): apply, ask or refuse, decided per occurrence
 
 ## Cookbook
 

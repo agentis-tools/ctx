@@ -68,6 +68,7 @@ const sidebars: SidebarsConfig = {
         'commands/lsp',
         'commands/judge',
         'commands/scip',
+        'commands/rename',
         'commands/self-update',
         'commands/shell',
         'commands/serve',
