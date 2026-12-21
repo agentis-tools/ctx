@@ -17,6 +17,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   target files are unchanged. `ctx scip status` counts call edges by resolver.
   The SCIP reader is built in: no new dependency and no index schema bump.
 
+### Changed
+- `ctx smart` and the MCP `smart_context` tool rank the code under test first
+  when the task names indexed test functions: the source file the test file is
+  named after, then files reached through the tests' resolved calls, nearest
+  first. Embeddings alone matched the tests and returned those. Tasks that name
+  no test function are ranked as before.
+
 ### Security
 - serde_json is updated for RUSTSEC-2026-0649, RUSTSEC-2026-0650 and
   RUSTSEC-2026-0659 (missing validation, a stack overflow on nested input, and
