@@ -17,6 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   target files are unchanged. `ctx scip status` counts call edges by resolver.
   The SCIP reader is built in: no new dependency and no index schema bump.
 
+### Security
+- serde_json is updated for RUSTSEC-2026-0649, RUSTSEC-2026-0650 and
+  RUSTSEC-2026-0659 (missing validation, a stack overflow on nested input, and
+  a non-UTF-8 error message). Yanked serde and pin-project-lite releases are
+  replaced in the lockfile.
+
 ## [0.5.0] - 2026-11-24
 
 ### Added
