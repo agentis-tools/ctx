@@ -97,12 +97,13 @@ often the output contained a function the fix changed:
 | Budget | With excerpts | Whole files only |
 |---:|---:|---:|
 | 4,000 | 71 | 45 |
-| 8,000 | 85 | 68 |
-| 12,000 (default) | 95 | 89 |
+| 8,000 | 88 | 68 |
+| 12,000 (default) | 96 | 89 |
 | 16,000 | 97 | 95 |
 | 32,000 | 96 | 94 |
 
-Use 4,000 to 8,000 for models with small windows. Past 16,000 there is little to gain.
+The 8,000 and 12,000 rows are measured with the command; the others are simulated from its
+rankings. Use 4,000 to 8,000 for models with small windows. Past 16,000 there is little to gain.
 
 A zero budget is rejected. `--dry-run` previews all relevant files on purpose,
 because it does not produce a context document. `--count-only` counts the budgeted

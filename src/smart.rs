@@ -31,8 +31,8 @@ pub mod excerpts;
 mod test_seeds;
 
 /// Default size of a smart context, wrappers included. On 120 fix tasks the
-/// changed function was in the context for 85 at 8,000 tokens, 95 at 12,000 and
-/// 97 at 16,000.
+/// changed function was in the context for 88 at 8,000 tokens and 96 at 12,000;
+/// larger budgets added almost nothing.
 pub const DEFAULT_MAX_TOKENS: usize = 12_000;
 
 /// Configuration for smart context selection.
