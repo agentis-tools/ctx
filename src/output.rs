@@ -96,7 +96,15 @@ pub fn stream_context(
     show_sizes: bool,
 ) -> io::Result<ContextResult> {
     let mut stdout = io::stdout().lock();
-    stream_context_to_writer(root, entries, format, include_tree, show_sizes, &mut stdout)
+    stream_context_to_writer(
+        root,
+        entries,
+        format,
+        include_tree,
+        show_sizes,
+        &|_| None,
+        &mut stdout,
+    )
 }
 
 /// Render the streaming representation in memory.
@@ -112,9 +120,29 @@ pub fn render_stream_context(
     include_tree: bool,
     show_sizes: bool,
 ) -> io::Result<ContextResult> {
+    render_stream_context_with(root, entries, format, include_tree, show_sizes, &|_| None)
+}
+
+/// [`render_stream_context`], with the text `replace` returns for a path shown
+/// in place of the file's content.
+pub fn render_stream_context_with(
+    root: &Path,
+    entries: &[FileEntry],
+    format: OutputFormat,
+    include_tree: bool,
+    show_sizes: bool,
+    replace: &dyn Fn(&Path) -> Option<String>,
+) -> io::Result<ContextResult> {
     let mut output = Vec::new();
-    let mut result =
-        stream_context_to_writer(root, entries, format, include_tree, show_sizes, &mut output)?;
+    let mut result = stream_context_to_writer(
+        root,
+        entries,
+        format,
+        include_tree,
+        show_sizes,
+        replace,
+        &mut output,
+    )?;
     result.content = String::from_utf8_lossy(&output).into_owned();
     result.output_bytes = output.len();
     Ok(result)
@@ -126,6 +154,7 @@ fn stream_context_to_writer<W: Write>(
     format: OutputFormat,
     include_tree: bool,
     show_sizes: bool,
+    replace: &dyn Fn(&Path) -> Option<String>,
     writer: &mut W,
 ) -> io::Result<ContextResult> {
     let formatter = get_formatter(format);
@@ -158,8 +187,12 @@ fn stream_context_to_writer<W: Write>(
     let separator = formatter.separator();
 
     for (i, entry) in entries.iter().enumerate() {
-        match secure_file_path(root, &entry.relative_path).and_then(|path| read_file_content(&path))
-        {
+        let content = match replace(&entry.relative_path) {
+            Some(text) => Ok(text),
+            None => secure_file_path(root, &entry.relative_path)
+                .and_then(|path| read_file_content(&path)),
+        };
+        match content {
             Ok(content) => {
                 let block = formatter.format_file(entry, &content);
                 if i > 0 {

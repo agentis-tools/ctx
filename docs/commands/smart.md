@@ -33,8 +33,9 @@ Before using `ctx smart`:
 
 | Option | Description | Default |
 |--------|-------------|---------|
-| `--max-tokens <N>` | Hard maximum for the complete rendered context, measured with `--encoding` | 8000 |
+| `--max-tokens <N>` | Hard maximum for the complete rendered context, measured with `--encoding` | 12000 |
 | `--include-oversized-top` | Allow the most relevant file to exceed the hard output maximum | false |
+| `--whole-files` | Leave out files that do not fit instead of showing their relevant functions | false |
 | `--depth <N>` | Call graph expansion depth | 2 |
 | `--top <N>` | Top semantic matches to consider | 10 |
 | `--provider <local\|openai\|ollama>` | Embedding backend for the query. It must match the provider that built the embeddings. `--openai` is a deprecated alias for `--provider openai` | `local` |
@@ -69,7 +70,7 @@ ctx smart "change request validation" "src/**/*.rs" tests/contracts.rs
 # Limit to 4000 tokens for smaller context
 ctx smart "implement caching" --max-tokens 4000
 
-# Measure exactly that selected pack using the target model's tokenizer
+# Count the selected files, whole, using the target model's tokenizer
 ctx smart "implement caching" --max-tokens 4000 --count-only --encoding o200k_base
 ```
 
@@ -78,14 +79,34 @@ takes precedence over `--dry-run` and `--explain`, so those combinations do not
 print a selection preview or formatted context.
 
 `--max-tokens` counts the complete rendered stdout document, including the
-project tree and format wrappers. The selector may leave out a file that fits by
-itself if adding its wrapper would exceed the limit. A top-ranked file larger than
-the budget is left out too. Use `--include-oversized-top` only when keeping the
-highest-ranked file matters more than a hard context-window limit.
+project tree and format wrappers.
+
+A file that does not fit is cut down to the functions the task points at: functions
+called from the tests it names, nearest first, functions that match its meaning, and
+functions named like those tests. The file's text then starts with a line such as
+`[Excerpt: 3 of 137 functions. The whole file is 10412 tokens, 1480 lines.]`, and each part
+with its line range, such as `[lines 1805-1839]`. If no function qualifies, or the file has
+changed since it was indexed, the file is left out.
+
+Use `--whole-files` to leave such files out instead, or `--include-oversized-top` to keep
+the highest-ranked file whole even if that exceeds the limit. Both turn excerpts off.
+
+**Choosing a budget.** On 120 bug-fix tasks from 11 Go and Python repositories, this is how
+often the output contained a function the fix changed:
+
+| Budget | With excerpts | Whole files only |
+|---:|---:|---:|
+| 4,000 | 71 | 45 |
+| 8,000 | 85 | 68 |
+| 12,000 (default) | 95 | 89 |
+| 16,000 | 97 | 95 |
+| 32,000 | 96 | 94 |
+
+Use 4,000 to 8,000 for models with small windows. Past 16,000 there is little to gain.
 
 A zero budget is rejected. `--dry-run` previews all relevant files on purpose,
 because it does not produce a context document. `--count-only` counts the budgeted
-selection, with one difference: it always keeps the top-ranked file, as if
+selection of whole files, without excerpts, and always keeps the top-ranked file, as if
 `--include-oversized-top` were set, so its count can include a file that normal output
 would leave out.
 

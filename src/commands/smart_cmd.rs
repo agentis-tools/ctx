@@ -2,7 +2,9 @@
 //!
 //! Handles AI-powered intelligent file selection for context generation.
 
+use std::collections::HashMap;
 use std::env;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use crate::cli::OutputFormat;
@@ -13,6 +15,7 @@ use ctx::error::Result;
 use ctx::index;
 use ctx::limits::{clamp_graph_depth, MAX_SEARCH_RESULTS};
 use ctx::output;
+use ctx::smart::excerpts::{pack, PackedFile};
 use ctx::smart::{
     format_dry_run, format_explain, smart_context_filtered_with_options, SmartConfig,
 };
@@ -24,6 +27,7 @@ pub fn run_smart(
     task: &str,
     max_tokens: usize,
     include_oversized_top: bool,
+    whole_files: bool,
     depth: i32,
     top: usize,
     explain: bool,
@@ -89,7 +93,9 @@ pub fn run_smart(
 
     // Configure and run smart context selection
     // For dry-run, don't limit tokens - show all relevant files
-    let effective_max_tokens = if dry_run && !count_only {
+    // Excerpts need the ranked files that do not fit, too; packing applies the limit.
+    let excerpts = !(whole_files || include_oversized_top || count_only || dry_run);
+    let effective_max_tokens = if excerpts || (dry_run && !count_only) {
         usize::MAX
     } else {
         max_tokens
@@ -106,7 +112,7 @@ pub fn run_smart(
     // Count-only has always retained the highest-ranked file even when it is
     // larger than the requested content budget. Keep that compatibility while
     // normal smart output defaults to a strict budget.
-    let result = smart_context_filtered_with_options(
+    let mut result = smart_context_filtered_with_options(
         &db,
         &analytics,
         provider.as_ref(),
@@ -115,6 +121,47 @@ pub fn run_smart(
         &filter,
         include_oversized_top || count_only,
     )?;
+
+    let lib_format = format.to_lib();
+    let mut replacements: HashMap<PathBuf, String> = HashMap::new();
+    if excerpts && !result.selected_files.is_empty() {
+        let packed = pack(
+            &db,
+            task,
+            &result.selected_files,
+            max_tokens,
+            encoding,
+            &filter,
+            |files| {
+                let entries: Vec<_> = files.iter().filter_map(|f| entry(&root, &f.path)).collect();
+                let texts = excerpt_texts(files);
+                let rendered = output::render_stream_context_with(
+                    &root,
+                    &entries,
+                    lib_format,
+                    !no_tree,
+                    show_sizes,
+                    &|p| texts.get(p).cloned(),
+                )?;
+                Ok(rendered.content)
+            },
+        )?;
+        let ranked = result.selected_files.len();
+        result
+            .selected_files
+            .retain(|f| packed.iter().any(|p| p.path == f.path));
+        result.omitted_count = ranked - packed.len();
+        result.truncated = result.omitted_count > 0;
+        replacements = excerpt_texts(&packed);
+        result.total_tokens = 0;
+        for f in &mut result.selected_files {
+            if let Some(text) = replacements.get(Path::new(&f.path)) {
+                f.token_count = ctx::tokens::count_tokens_with_encoding(text, encoding)
+                    .map_err(ctx::error::CtxError::token_count)?;
+            }
+            result.total_tokens += f.token_count;
+        }
+    }
 
     if result.selected_files.is_empty() {
         if result.truncated {
@@ -137,36 +184,18 @@ pub fn run_smart(
             String::new()
         }
     );
+    if !replacements.is_empty() {
+        eprintln!(
+            "Showing excerpts of {} files too large to include whole (--whole-files leaves them out)",
+            replacements.len()
+        );
+    }
 
     // Convert selected files to FileEntry format for context generation
     let entries: Vec<walker::FileEntry> = result
         .selected_files
         .iter()
-        .filter_map(|f| {
-            let requested = std::path::PathBuf::from(&f.path);
-            let absolute_path = match walker::secure_file_path(&root, &requested) {
-                Ok(path) => path,
-                Err(error) => {
-                    eprintln!(
-                        "Warning: refusing unsafe indexed path {}: {}",
-                        f.path, error
-                    );
-                    return None;
-                }
-            };
-            let relative_path = absolute_path
-                .strip_prefix(&root)
-                .map(std::path::Path::to_path_buf)
-                .unwrap_or(requested);
-            let size = std::fs::metadata(&absolute_path)
-                .map(|m| m.len())
-                .unwrap_or(0);
-            Some(walker::FileEntry {
-                absolute_path,
-                relative_path,
-                size,
-            })
-        })
+        .filter_map(|f| entry(&root, &f.path))
         .collect();
 
     if count_only {
@@ -189,11 +218,22 @@ pub fn run_smart(
     let (output_result, rendered_omitted) = if entries.is_empty() {
         eprintln!("No files to include in context.");
         return Ok(());
+    } else if excerpts {
+        // Already fitted, wrappers included.
+        let rendered = output::render_stream_context_with(
+            &root,
+            &entries,
+            lib_format,
+            !no_tree,
+            show_sizes,
+            &|p| replacements.get(p).cloned(),
+        )?;
+        (rendered, 0)
     } else {
         fit_rendered_budget(
             &root,
             &entries,
-            format.to_lib(),
+            lib_format,
             !no_tree,
             show_sizes,
             max_tokens,
@@ -219,6 +259,37 @@ pub fn run_smart(
     );
 
     Ok(())
+}
+
+/// The file at an indexed path, or `None` with a warning if it is unsafe.
+fn entry(root: &Path, path: &str) -> Option<walker::FileEntry> {
+    let requested = PathBuf::from(path);
+    let absolute_path = match walker::secure_file_path(root, &requested) {
+        Ok(path) => path,
+        Err(error) => {
+            eprintln!("Warning: refusing unsafe indexed path {path}: {error}");
+            return None;
+        }
+    };
+    let relative_path = absolute_path
+        .strip_prefix(root)
+        .map(Path::to_path_buf)
+        .unwrap_or(requested);
+    let size = std::fs::metadata(&absolute_path)
+        .map(|m| m.len())
+        .unwrap_or(0);
+    Some(walker::FileEntry {
+        absolute_path,
+        relative_path,
+        size,
+    })
+}
+
+fn excerpt_texts(files: &[PackedFile]) -> HashMap<PathBuf, String> {
+    files
+        .iter()
+        .filter_map(|f| Some((PathBuf::from(&f.path), f.excerpt.clone()?)))
+        .collect()
 }
 
 /// Render candidates incrementally and keep only packs whose complete output
@@ -272,7 +343,6 @@ fn fit_rendered_budget(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
     use tempfile::TempDir;
 
     fn entry(root: &std::path::Path, path: &str) -> walker::FileEntry {
