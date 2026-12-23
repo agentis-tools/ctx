@@ -24,6 +24,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   plans; `ask` and `refuse` exit 1 and write nothing.
 
 ### Changed
+- `ctx smart` and the MCP `smart_context` tool show a file that does not fit the
+  token budget as an excerpt: the functions the task points at, with line
+  ranges. Such files were left out before; `--whole-files` restores that.
+- The default budget of `ctx smart` and `smart_context` is 12,000 tokens (was
+  8,000). `ctx diff` and `ctx review` keep their defaults.
 - `ctx smart` and the MCP `smart_context` tool rank the code under test first
   when the task names indexed test functions: the source file the test file is
   named after, then files reached through the tests' resolved calls, nearest

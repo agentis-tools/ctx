@@ -524,12 +524,16 @@ internal and unstable. Access is read-only and engine-hardened.
         task: String,
 
         /// Hard maximum for the complete rendered context
-        #[arg(long, default_value = "8000")]
+        #[arg(long, default_value_t = ctx::smart::DEFAULT_MAX_TOKENS)]
         max_tokens: usize,
 
         /// Allow the most relevant file to exceed the hard rendered-output budget
         #[arg(long)]
         include_oversized_top: bool,
+
+        /// Leave out files that do not fit instead of showing their relevant functions
+        #[arg(long)]
+        whole_files: bool,
 
         /// Call graph expansion depth
         #[arg(long, default_value = "2")]

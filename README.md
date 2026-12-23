@@ -112,7 +112,7 @@ ctx index                        # build the world model (or `ctx index --watch`
 Ground the agent with context selected by embedding similarity and call-graph distance:
 
 ```bash
-ctx smart "add rate limiting" --max-tokens 8000   # whole files for a task, within 8,000 rendered tokens
+ctx smart "add rate limiting" --max-tokens 8000   # files for a task, cut to the relevant functions if too large
 ctx diff --summary                                # changed files plus the symbols they depend on
 ctx similar "retry with backoff"                  # look for an existing implementation before writing one
 ```

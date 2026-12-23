@@ -164,7 +164,7 @@ pub struct SmartContextParams {
     /// Natural language description of the task.
     pub task: String,
     /// Hard maximum for the complete response, measured with the default
-    /// tokenizer (default: 8000).
+    /// tokenizer (default: 12000).
     #[serde(default = "default_max_tokens")]
     pub max_tokens: Option<usize>,
     /// Call graph expansion depth (default: 2).
@@ -190,7 +190,7 @@ fn default_depth() -> Option<i32> {
 }
 
 fn default_max_tokens() -> Option<usize> {
-    Some(8000)
+    Some(crate::smart::DEFAULT_MAX_TOKENS)
 }
 
 fn default_top() -> Option<usize> {

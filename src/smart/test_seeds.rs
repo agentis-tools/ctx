@@ -9,7 +9,7 @@
 //! 2. files reached by following resolved calls out of the named tests, nearest
 //!    first, then by how many functions are reached at that distance.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
 use super::SelectionReason;
 use crate::db::Database;
@@ -77,13 +77,20 @@ fn counterpart(test_file: &str, indexed: &[String]) -> Option<String> {
         .cloned()
 }
 
-/// Non-test files exercised by the test functions the task names, best first.
-/// Empty when the task names no indexed test function.
-pub(super) fn code_under_test(
-    db: &Database,
-    task: &str,
-    filter: &FilePatternFilter,
-) -> Result<Vec<(String, SelectionReason)>> {
+/// Functions reached by calls from the tests a task names.
+#[derive(Default)]
+pub(super) struct Walk {
+    /// Names of the test functions.
+    pub tests: BTreeSet<String>,
+    test_files: BTreeSet<String>,
+    /// Symbol id -> number of calls from the nearest test. Non-test code only.
+    pub depths: HashMap<String, i32>,
+    /// The same functions in the order they were reached: (depth, name, file).
+    order: Vec<(i32, String, String)>,
+}
+
+/// Follow resolved calls out of the test functions the task names.
+pub(super) fn walk(db: &Database, task: &str, filter: &FilePatternFilter) -> Result<Walk> {
     let mut seeds: Vec<(String, String, String)> = Vec::new();
     for name in code_identifiers(task) {
         seeds.extend(
@@ -100,27 +107,11 @@ pub(super) fn code_under_test(
     {
         seeds.retain(|(_, _, file)| task.contains(file.as_str()));
     }
-    if seeds.is_empty() {
-        return Ok(Vec::new());
-    }
-
-    let mut out: Vec<(String, SelectionReason)> = Vec::new();
-    let mut listed: HashSet<String> = HashSet::new();
-
-    let indexed = db.get_indexed_files()?;
-    let test_files: BTreeSet<&str> = seeds.iter().map(|(_, _, f)| f.as_str()).collect();
-    for test_file in test_files {
-        if let Some(path) = counterpart(test_file, &indexed) {
-            if filter.matches(&path) && listed.insert(path.clone()) {
-                let symbol = test_file.to_string();
-                out.push((path, SelectionReason::SameModule { symbol }));
-            }
-        }
-    }
-
-    // Breadth-first over resolved calls: file -> (depth, functions reached at
-    // that depth, functions reached in total, the first function reached).
-    let mut reached: BTreeMap<String, (i32, usize, usize, String)> = BTreeMap::new();
+    let mut walk = Walk {
+        tests: seeds.iter().map(|(_, name, _)| name.clone()).collect(),
+        test_files: seeds.iter().map(|(_, _, file)| file.clone()).collect(),
+        ..Default::default()
+    };
     let mut seen: HashSet<String> = seeds.iter().map(|(id, _, _)| id.clone()).collect();
     let mut queue: VecDeque<(String, i32)> = seeds.into_iter().map(|(id, _, _)| (id, 0)).collect();
     while let Some((id, depth)) = queue.pop_front() {
@@ -132,12 +123,46 @@ pub(super) fn code_under_test(
                 continue;
             }
             if !is_test_path(&file) && filter.matches(&file) {
-                let entry = reached.entry(file).or_insert((depth + 1, 0, 0, name));
-                entry.1 += usize::from(entry.0 == depth + 1);
-                entry.2 += 1;
+                walk.depths.insert(callee.clone(), depth + 1);
+                walk.order.push((depth + 1, name, file));
             }
             queue.push_back((callee, depth + 1));
         }
+    }
+    Ok(walk)
+}
+
+/// Non-test files exercised by the test functions the task names, best first.
+/// Empty when the task names no indexed test function.
+pub(super) fn code_under_test(
+    db: &Database,
+    task: &str,
+    filter: &FilePatternFilter,
+) -> Result<Vec<(String, SelectionReason)>> {
+    let walk = walk(db, task, filter)?;
+    if walk.tests.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let mut out: Vec<(String, SelectionReason)> = Vec::new();
+    let mut listed: HashSet<String> = HashSet::new();
+
+    let indexed = db.get_indexed_files()?;
+    for test_file in walk.test_files {
+        if let Some(path) = counterpart(&test_file, &indexed) {
+            if filter.matches(&path) && listed.insert(path.clone()) {
+                out.push((path, SelectionReason::SameModule { symbol: test_file }));
+            }
+        }
+    }
+
+    // file -> (depth, functions reached at that depth, functions reached in
+    // total, the first function reached)
+    let mut reached: BTreeMap<String, (i32, usize, usize, String)> = BTreeMap::new();
+    for (depth, name, file) in walk.order {
+        let entry = reached.entry(file).or_insert((depth, 0, 0, name));
+        entry.1 += usize::from(entry.0 == depth);
+        entry.2 += 1;
     }
     let mut reached: Vec<_> = reached.into_iter().collect();
     reached

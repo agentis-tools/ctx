@@ -27,7 +27,13 @@ use crate::tokens::{count_file_tokens, select_by_token_budget, Encoding, HasToke
 use crate::utils::lexical_tokens;
 use crate::walker::{secure_file_path, validate_project_path, FilePatternFilter};
 
+pub mod excerpts;
 mod test_seeds;
+
+/// Default size of a smart context, wrappers included. On 120 fix tasks the
+/// changed function was in the context for 88 at 8,000 tokens and 96 at 12,000;
+/// larger budgets added almost nothing.
+pub const DEFAULT_MAX_TOKENS: usize = 12_000;
 
 /// Configuration for smart context selection.
 #[derive(Debug, Clone)]
@@ -45,7 +51,7 @@ pub struct SmartConfig {
 impl Default for SmartConfig {
     fn default() -> Self {
         Self {
-            max_tokens: 8000,
+            max_tokens: DEFAULT_MAX_TOKENS,
             depth: 2,
             top: 10,
             encoding: Encoding::default(),
@@ -880,7 +886,7 @@ mod tests {
     #[test]
     fn test_smart_config_default() {
         let config = SmartConfig::default();
-        assert_eq!(config.max_tokens, 8000);
+        assert_eq!(config.max_tokens, DEFAULT_MAX_TOKENS);
         assert_eq!(config.depth, 2);
         assert_eq!(config.top, 10);
     }
