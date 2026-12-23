@@ -418,6 +418,12 @@ filters disambiguate only the root. Ambiguity is reported like `query.callers`.
 
 `data.call_edges` maps each resolver (`name`, `scip`, `jev`) to its number of call edges. See [ctx scip](commands/scip.md).
 
+### `rename`
+
+`ctx rename <target> <new-name> [--apply] --json`
+
+`data.files_written` is 0 unless `--apply` wrote the change. `data.plan` holds `target`, `old_name`, `new_name`, `tier` (`apply`, `ask` or `refuse`), `reasons`, `notes`, and two site lists: `sites` refer to the target, `uncertain` might. A site has `file`, `line`, `column` (1-based, in bytes) and `note`. Exits 0 for `apply` and 1 for `ask` and `refuse`. See [ctx rename](commands/rename.md).
+
 ### `explain`
 
 `ctx explain <SYMBOL> [--file F] [--kind K] --json`

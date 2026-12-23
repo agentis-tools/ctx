@@ -467,6 +467,13 @@ fn run(args: Args) -> Result<Outcome> {
         Some(Command::Judge { cmd }) => {
             return commands::run_judge(cmd, json);
         }
+        Some(Command::Rename {
+            target,
+            new_name,
+            apply,
+        }) => {
+            return commands::run_rename(&target, &new_name, apply, json);
+        }
         Some(Command::Scip { cmd }) => {
             return commands::run_scip(cmd, json);
         }

@@ -934,6 +934,34 @@ EXAMPLES:
         cmd: JudgeCommand,
     },
 
+    /// Plan a Go rename; apply it only when every site is certain
+    ///
+    /// Reads every Go file in the project and decides what each occurrence of
+    /// the name refers to. The plan is `apply` (every site is certain), `ask`
+    /// (some sites are not, and are listed) or `refuse` (the rename would break
+    /// the build or an external interface). Methods that share an interface
+    /// contract are renamed together. Nothing is written without --apply, and
+    /// --apply writes only plans in the `apply` tier.
+    #[command(after_help = r#"EXIT CODES (ctx-wide convention):
+    0    apply tier: planned, or written with --apply
+    1    ask or refuse tier: nothing was written
+    2    operational error (no such symbol, ambiguous target, invalid name)
+
+EXAMPLES:
+    ctx rename parseHeader readHeader
+    ctx rename Engine.Use Attach --apply
+    ctx rename internal/store/disk.go:Open OpenDisk --json
+"#)]
+    Rename {
+        /// Function or method: Name, Type.Name, or path/file.go:Name
+        target: String,
+        /// New name
+        new_name: String,
+        /// Write the change if the plan is in the apply tier
+        #[arg(long)]
+        apply: bool,
+    },
+
     /// Precise call edges from a SCIP index (opt-in)
     ///
     /// `ctx scip import` reads an index produced by a compiler-backed SCIP
