@@ -3,6 +3,7 @@
 //! This module provides intelligent file selection based on:
 //! - Semantic search using embeddings
 //! - Call graph expansion (callers and callees)
+//! - The code under test, when the task names test functions (see `test_seeds`)
 //! - Token budget management
 //!
 //! # Usage
@@ -26,6 +27,14 @@ use crate::tokens::{count_file_tokens, select_by_token_budget, Encoding, HasToke
 use crate::utils::lexical_tokens;
 use crate::walker::{secure_file_path, validate_project_path, FilePatternFilter};
 
+pub mod excerpts;
+mod test_seeds;
+
+/// Default size of a smart context, wrappers included. On 120 fix tasks the
+/// changed function was in the context for 88 at 8,000 tokens and 96 at 12,000;
+/// larger budgets added almost nothing.
+pub const DEFAULT_MAX_TOKENS: usize = 12_000;
+
 /// Configuration for smart context selection.
 #[derive(Debug, Clone)]
 pub struct SmartConfig {
@@ -42,7 +51,7 @@ pub struct SmartConfig {
 impl Default for SmartConfig {
     fn default() -> Self {
         Self {
-            max_tokens: 8000,
+            max_tokens: DEFAULT_MAX_TOKENS,
             depth: 2,
             top: 10,
             encoding: Encoding::default(),
@@ -229,7 +238,8 @@ pub struct SmartContext {
 ///    - Add files from expanded symbols
 /// 4. Deduplicate files, keeping highest relevance
 /// 5. Count tokens for each file
-/// 6. Sort by relevance score descending
+/// 6. Sort by relevance score descending; if the task names test functions, the
+///    code under test goes first
 /// 7. Include files until token limit is reached
 pub fn smart_context(
     db: &Database,
@@ -356,7 +366,11 @@ pub fn smart_context_with_embedding_filtered_with_options(
     // 2. Semantic search for matching symbols
     let matches = semantic_matches_in_scope(db, task_embedding, config.top, filter)?;
 
-    if matches.is_empty() {
+    // 2b. When the task names test functions, the code they exercise is what the
+    // task is about. Embeddings match the tests themselves instead.
+    let under_test = test_seeds::code_under_test(db, task, filter)?;
+
+    if matches.is_empty() && under_test.is_empty() {
         return Err(CtxError::NoMatches);
     }
 
@@ -376,6 +390,12 @@ pub fn smart_context_with_embedding_filtered_with_options(
 
         // Expand call graph
         expand_symbol(&mut files, analytics, result, config.depth, filter)?;
+    }
+
+    let mut under_test_rank: HashMap<String, usize> = HashMap::new();
+    for (rank, (path, reason)) in under_test.into_iter().enumerate() {
+        add_file(&mut files, &path, reason);
+        under_test_rank.insert(path, rank);
     }
 
     // 4. Convert to vector and count tokens.  File paths originate in the
@@ -413,6 +433,8 @@ pub fn smart_context_with_embedding_filtered_with_options(
 
     // 5. Rank files by relevance
     rank_files(&mut selections);
+    // Stable sort: code under test first, everything else in the order above.
+    selections.sort_by_key(|s| under_test_rank.get(&s.path).copied().unwrap_or(usize::MAX));
 
     // 6. Apply the content budget. The legacy oversized-top behavior is now
     // explicit for callers that need it; the default is a strict content
@@ -864,7 +886,7 @@ mod tests {
     #[test]
     fn test_smart_config_default() {
         let config = SmartConfig::default();
-        assert_eq!(config.max_tokens, 8000);
+        assert_eq!(config.max_tokens, DEFAULT_MAX_TOKENS);
         assert_eq!(config.depth, 2);
         assert_eq!(config.top, 10);
     }

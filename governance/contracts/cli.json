@@ -963,7 +963,7 @@
         "--ignore": "-i, --ignore <IGNORE_PATTERNS> Additional ignore patterns (can be repeated)",
         "--include-oversized-top": "--include-oversized-top Allow the most relevant file to exceed the hard rendered-output budget",
         "--json": "--json Emit machine-readable JSON to stdout (see docs/json-output.md)",
-        "--max-tokens": "--max-tokens <MAX_TOKENS> Hard maximum for the complete rendered context [default: 8000]",
+        "--max-tokens": "--max-tokens <MAX_TOKENS> Hard maximum for the complete rendered context [default: 12000]",
         "--no-default-ignores": "--no-default-ignores Disable built-in ignore patterns",
         "--no-gitignore": "--no-gitignore Disable .gitignore pattern matching",
         "--no-stream": "--no-stream Buffer all output before printing (instead of streaming)",
@@ -973,7 +973,8 @@
         "--show-sizes": "--show-sizes Show file sizes in project tree",
         "--stats": "--stats Print stats (file count, total size, time taken)",
         "--top": "--top <TOP> Number of initial semantic matches to find [default: 10]",
-        "--trust-project": "--trust-project Trust this checkout's project configuration for provider, model, and Ollama host defaults (network-capable; review `.ctx/config.toml` first)"
+        "--trust-project": "--trust-project Trust this checkout's project configuration for provider, model, and Ollama host defaults (network-capable; review `.ctx/config.toml` first)",
+        "--whole-files": "--whole-files Leave out files that do not fit instead of showing their relevant functions"
       },
       "subcommands": []
     },

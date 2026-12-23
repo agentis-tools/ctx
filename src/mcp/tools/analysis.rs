@@ -56,6 +56,9 @@ pub fn smart_context_tool() -> Tool {
 /// At most this many same-named definitions are expanded in one answer.
 const MAX_TARGETS: usize = 5;
 
+/// At most this many selection reasons are listed per file.
+const MAX_REASONS: usize = 3;
+
 /// Resolve a function name to its definitions: functions *and* methods, exact
 /// name (or qualified-name suffix) matches first, substring matches only when
 /// nothing matches exactly. `find_symbols_filtered` is a substring search, so
@@ -285,7 +288,8 @@ pub async fn smart_context(
 
     // Configure smart context
     let config = SmartConfig {
-        max_tokens: params.max_tokens.unwrap_or(8000),
+        // Rank everything; packing below applies the caller's limit.
+        max_tokens: usize::MAX,
         depth: bounded_mcp_depth(params.depth),
         top: bounded_mcp_top(params.top),
         encoding: Encoding::default(),
@@ -383,7 +387,9 @@ pub async fn smart_context(
     }
     .map_err(|e| internal_error(format!("Smart context selection failed: {}", e)))?;
 
-    let max_tokens = params.max_tokens.unwrap_or(8000);
+    let max_tokens = params
+        .max_tokens
+        .unwrap_or(crate::smart::DEFAULT_MAX_TOKENS);
     if max_tokens == 0 {
         return Err(internal_error("max_tokens must be greater than zero"));
     }
@@ -402,72 +408,49 @@ pub async fn smart_context(
     }
 
     let root = server.root();
-    let files: Vec<_> = result.selected_files.iter().collect();
-    let output =
-        render_smart_context_output(root, &params.task, &files, result.omitted_count, max_tokens)
-            .map_err(internal_error)?;
-
-    Ok(CallToolResult::success(vec![ContentBlock::text(output)]))
-}
-
-/// Render MCP smart context without exceeding the tool's declared token
-/// budget. Files are kept whole; a file that would overflow the complete
-/// response is omitted and the next ranked candidate is tried.
-fn render_smart_context_output(
-    root: &Path,
-    task: &str,
-    files: &[&crate::smart::FileSelection],
-    already_omitted: usize,
-    max_tokens: usize,
-) -> std::result::Result<String, String> {
-    let mut selected = Vec::new();
-
-    for file in files {
-        let mut candidate = selected.clone();
-        candidate.push(*file);
-        let omitted = already_omitted + files.len() - candidate.len();
-        let output = format_smart_context_output(root, task, &candidate, omitted);
-        let tokens =
-            crate::tokens::count_tokens_with_encoding(&output, crate::tokens::Encoding::default())
-                .map_err(|error| format!("failed to count MCP smart context tokens: {error}"))?;
-        if tokens <= max_tokens {
-            selected = candidate;
-        }
-    }
-
-    if selected.is_empty() {
-        return Err(format!(
+    let ranked = &result.selected_files;
+    let packed = server
+        .with_db(|db| {
+            crate::smart::excerpts::pack(
+                db,
+                &params.task,
+                ranked,
+                max_tokens,
+                Encoding::default(),
+                &FilePatternFilter::all(root),
+                |files| {
+                    Ok(format_smart_context_output(
+                        root,
+                        &params.task,
+                        ranked,
+                        files,
+                    ))
+                },
+            )
+        })
+        .map_err(|e| internal_error(format!("Smart context packing failed: {}", e)))?;
+    if packed.is_empty() {
+        return Err(internal_error(format!(
             "max_tokens={} is too small for the smart_context response; increase max_tokens",
             max_tokens
-        ));
+        )));
     }
+    let output = format_smart_context_output(root, &params.task, ranked, &packed);
 
-    let omitted = already_omitted + files.len() - selected.len();
-    let output = format_smart_context_output(root, task, &selected, omitted);
-    let tokens =
-        crate::tokens::count_tokens_with_encoding(&output, crate::tokens::Encoding::default())
-            .map_err(|error| format!("failed to count MCP smart context tokens: {error}"))?;
-    if tokens > max_tokens {
-        return Err(format!(
-            "failed to fit smart_context response within max_tokens={} ({} tokens)",
-            max_tokens, tokens
-        ));
-    }
-    Ok(output)
+    Ok(CallToolResult::success(vec![ContentBlock::text(output)]))
 }
 
 fn format_smart_context_output(
     root: &Path,
     task: &str,
-    files: &[&crate::smart::FileSelection],
-    omitted: usize,
+    ranked: &[crate::smart::FileSelection],
+    packed: &[crate::smart::excerpts::PackedFile],
 ) -> String {
-    let total_tokens: usize = files.iter().map(|file| file.token_count).sum();
+    let omitted = ranked.len() - packed.len();
     let mut output = format!("Smart context for: \"{}\"\n\n", task);
     output.push_str(&format!(
-        "Selected {} files ({} tokens){}:\n\n",
-        files.len(),
-        total_tokens,
+        "Selected {} files{}:\n\n",
+        packed.len(),
         if omitted > 0 {
             format!(", {} omitted due to token limit", omitted)
         } else {
@@ -475,36 +458,53 @@ fn format_smart_context_output(
         }
     ));
 
-    for file in files {
+    for shown in packed {
+        let Some(file) = ranked.iter().find(|f| f.path == shown.path) else {
+            continue;
+        };
         output.push_str(&format!(
-            "- {} (relevance: {:.0}%, {} tokens)\n",
+            "- {} (relevance: {:.0}%, {} tokens{})\n",
             file.path,
             file.relevance_score * 100.0,
-            file.token_count
+            file.token_count,
+            if shown.excerpt.is_some() {
+                ", excerpt below"
+            } else {
+                ""
+            }
         ));
-        for reason in &file.reasons {
-            output.push_str(&format!("  - {:?}\n", reason));
+        for reason in file.reasons.iter().take(MAX_REASONS) {
+            output.push_str(&format!("  - {}\n", reason.description()));
+        }
+        if file.reasons.len() > MAX_REASONS {
+            output.push_str(&format!(
+                "  - and {} more\n",
+                file.reasons.len() - MAX_REASONS
+            ));
         }
     }
 
     output.push_str("\n---\n\nSelected file contents:\n\n");
-    for file in files {
-        let Ok(path) = secure_file_path(root, Path::new(&file.path)) else {
-            continue;
-        };
+    for file in packed {
         let remaining = MAX_MCP_RESPONSE_BYTES.saturating_sub(output.len()) as u64;
         if remaining == 0 {
             break;
         }
-        if let Ok(content) = read_file_content_with_limit(&path, remaining) {
-            output.push_str(&format!("// === {} ===\n\n", file.path));
-            output.push_str(&content);
-            output.push_str("\n\n");
-        } else {
-            // The next file did not fit in the remaining response budget (or
-            // exceeded the per-file cap). Stop before attempting more reads.
-            break;
-        }
+        let content = match &file.excerpt {
+            Some(text) => text.clone(),
+            None => {
+                let Ok(path) = secure_file_path(root, Path::new(&file.path)) else {
+                    continue;
+                };
+                // Over the remaining response budget or the per-file cap: stop
+                // before attempting more reads.
+                let Ok(content) = read_file_content_with_limit(&path, remaining) else {
+                    break;
+                };
+                content
+            }
+        };
+        output.push_str(&format!("// === {} ===\n\n{}\n\n", file.path, content));
     }
     output
 }
